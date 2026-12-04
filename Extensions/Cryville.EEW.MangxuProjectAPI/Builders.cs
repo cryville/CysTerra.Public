@@ -1,4 +1,3 @@
-using Cryville.EEW.MangxuProjectAPI.Model;
 using Cryville.EEW.Report;
 using System.ComponentModel.Composition;
 using System.Diagnostics.CodeAnalysis;
@@ -8,7 +7,7 @@ namespace Cryville.EEW.MangxuProjectAPI {
 	[Export(typeof(IBuilder<ISourceWorker>))]
 	public class MangxuAllWorkerBuilder : IBuilder<MangxuAllWorker> {
 		public string? GetName([NotNull] ref CultureInfo? culture) => SharedResources.SourceName(ref culture);
-		public MangxuAllWorker Build(ref CultureInfo? culture) => new(new("wss://ws.mangxufurry.cc.cd/ws/agency/all"));
+		public MangxuAllWorker Build(ref CultureInfo? culture) => new(new("wss://api.mangxuproject.top/ws/agency/all"));
 	}
 
 	[Export(typeof(IBuilder<IGenerator<ReportModel>>))]
