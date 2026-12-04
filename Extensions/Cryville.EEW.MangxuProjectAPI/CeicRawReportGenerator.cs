@@ -16,7 +16,7 @@ namespace Cryville.EEW.MangxuProjectAPI {
 			using var lres = new LocalizedResource(nameof(CeicRaw), ref culture);
 			var res = lres.RootMessageStringSet;
 			string localLocationName = CENCHelpers.ExtractLocationAffixes(e.LocName, out string? affixes, culture);
-			var time = DateTimeOffset.FromUnixTimeMilliseconds(e.Time);
+			var time = new DateTimeOffset(e.Otime, Local.TimeZoneOffset);
 			var result = new ReportModel {
 				Title = res.GetStringRequired("Title"),
 				Source = res.GetStringRequired("AuthorityName"),
@@ -25,7 +25,7 @@ namespace Cryville.EEW.MangxuProjectAPI {
 				TimeZone = Local.TimeZone,
 				Model = e,
 			};
-			result.GroupKeys.Add(new ReportUnitKey(e.Eqid));
+			result.GroupKeys.Add(new ReportUnitKey(e.EventId));
 
 			bool reviewedFlag = e.DeterminationType == "正式测定";
 			result.RevisionKey = new ReportRevisionKey(reviewedFlag);
