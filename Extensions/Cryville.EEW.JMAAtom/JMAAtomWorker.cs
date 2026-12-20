@@ -15,12 +15,13 @@ using System.Xml;
 using System.Xml.Serialization;
 
 namespace Cryville.EEW.JMAAtom {
-	public class JMAAtomWorker : HttpPullWorker, ISourceWorker<JMAReport>, IPropertiesHolder {
+	public class JMAAtomWorker : HttpPullWorker, ISourceWorker<JMAReport>, IHistorySourceWorker, IPropertiesHolder {
 		public string? GetName([NotNull] ref CultureInfo? culture) => SharedResources.SourceName(ref culture);
 
 		public event Handler<JMAReport?>? Received;
 		public event Handler<Heartbeat>? Heartbeat;
 		public event Handler<Exception>? ErrorEmitted;
+		public event AsyncHandler<IEnumerable<IHistoricalEventHolder>>? HistoryReceived;
 
 		protected override void OnHeartbeat() => Heartbeat?.Invoke(this, EEW.Heartbeat.Instance);
 		protected override void OnError(Exception ex) => ErrorEmitted?.Invoke(this, ex);
@@ -105,27 +106,28 @@ namespace Cryville.EEW.JMAAtom {
 				foreach (var entry in atom.Entries.Reverse()) {
 					if (!_history.Add(entry.Id)) continue;
 					if (_titleFilter.Contains(entry.Title) != IsFilterWhitelist) continue;
-					await ParseEntry(entry, cancellationToken).ConfigureAwait(true);
+					var e = await ParseEntry(entry, cancellationToken).ConfigureAwait(true);
+					Received?.Invoke(this, e);
 				}
 				_history.RemoveWhere(e => !atom.Entries.Any(r => r.Id == e));
 			}
 			else {
 				_init = true;
-#if DEBUG
-				foreach (var report in atom.Entries.Reverse()) {
-					await ParseEntry(report, cancellationToken).ConfigureAwait(true);
-				}
-#endif
+				var history = new List<HistoricalEventHolder>();
 				foreach (var entry in atom.Entries) {
 					_history.Add(entry.Id);
+					if (_titleFilter.Contains(entry.Title) != IsFilterWhitelist)
+						continue;
+					history.Add(new(this, entry));
 				}
+				HistoryReceived?.InvokeAndWaitAllAsync(this, history, cancellationToken);
 			}
 		}
 
 #if NET5_0_OR_GREATER
 		[UnconditionalSuppressMessage("Trimming", "IL2026")]
 #endif
-		internal async Task ParseEntry(AtomEntry entry, CancellationToken cancellationToken) {
+		async Task<JMAReport?> ParseEntry(AtomEntry entry, CancellationToken cancellationToken) {
 			foreach (var link in entry.Links) {
 				using var response = await TryGetAsync(new Uri(link.HRef), cancellationToken).ConfigureAwait(true);
 				if (response == null || response.StatusCode != HttpStatusCode.OK) continue;
@@ -145,9 +147,14 @@ namespace Cryville.EEW.JMAAtom {
 					OnError(ex);
 					continue;
 				}
-				Received?.Invoke(this, e);
-				return;
+				return e;
 			}
+			return null;
+		}
+
+		sealed record HistoricalEventHolder(JMAAtomWorker Worker, AtomEntry Entry) : IHistoricalEventHolder {
+			public DateTimeOffset? Time => Entry.Updated;
+			public async Task<object?> GetEventAsync(CancellationToken cancellationToken) => await Worker.ParseEntry(Entry, cancellationToken).ConfigureAwait(true);
 		}
 	}
 }
