@@ -53,7 +53,6 @@ namespace Cryville.EEW.JMAAtom {
 		};
 		[LocalizableDisplayName("PNFilter")]
 		[SuppressMessage("Usage", "CA2227", Justification = "Component property")]
-		[SuppressMessage("CodeQuality", "IDE0079", Justification = "False report")]
 		public ISet<JMAAtomInfoCode> Filter {
 			get => m_filter;
 			set {

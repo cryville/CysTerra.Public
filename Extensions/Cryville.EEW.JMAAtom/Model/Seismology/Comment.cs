@@ -22,7 +22,6 @@ namespace Cryville.EEW.JMAAtom.Model.Seismology {
 		/// <para>その他の付加的な情報を、自由付加文の形式で記載する。</para>
 		/// </remarks>
 		public string FreeFormComment { get; set; }
-		[SuppressMessage("CodeQuality", "IDE0079", Justification = "False report")]
 		[SuppressMessage("Design", "CA1056", Justification = "Unsupported XML serialization")]
 		public string URI { get; set; }
 	}
