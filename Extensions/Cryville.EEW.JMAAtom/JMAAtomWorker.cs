@@ -91,31 +91,35 @@ namespace Cryville.EEW.JMAAtom {
 		[UnconditionalSuppressMessage("Trimming", "IL2026")]
 #endif
 		protected override async Task Handle(Stream stream, HttpResponseHeaders headers, CancellationToken cancellationToken) {
+			using var reader = XmlReader.Create(stream, SharedSettings.XmlReaderSettings);
+			AtomFeed? atom;
 			try {
-				using var reader = XmlReader.Create(stream, SharedSettings.XmlReaderSettings);
-				var atom = (AtomFeed)(_xmlSerializer.Deserialize(reader) ?? throw new InvalidOperationException("Empty atom."));
-				if (_init) {
-					foreach (var entry in atom.Entries.Reverse()) {
-						if (!_history.Add(entry.Id)) continue;
-						if (_titleFilter.Contains(entry.Title) != IsFilterWhitelist) continue;
-						await ParseEntry(entry, cancellationToken).ConfigureAwait(true);
-					}
-					_history.RemoveWhere(e => !atom.Entries.Any(r => r.Id == e));
-				}
-				else {
-					_init = true;
-#if DEBUG
-					foreach (var report in atom.Entries.Reverse()) {
-						await ParseEntry(report, cancellationToken).ConfigureAwait(true);
-					}
-#endif
-					foreach (var entry in atom.Entries) {
-						_history.Add(entry.Id);
-					}
-				}
+				atom = (AtomFeed?)_xmlSerializer.Deserialize(reader);
 			}
-			catch (InvalidOperationException ex) when (ex.InnerException is XmlException) {
-				OnError(new SourceWorkerNetworkException("Server returned invalid data.", ex.InnerException));
+			catch (InvalidOperationException ex) {
+				OnError(new SourceWorkerNetworkException("Server returned invalid data.", ex));
+				return;
+			}
+			if (atom == null)
+				throw new InvalidOperationException("Empty atom.");
+			if (_init) {
+				foreach (var entry in atom.Entries.Reverse()) {
+					if (!_history.Add(entry.Id)) continue;
+					if (_titleFilter.Contains(entry.Title) != IsFilterWhitelist) continue;
+					await ParseEntry(entry, cancellationToken).ConfigureAwait(true);
+				}
+				_history.RemoveWhere(e => !atom.Entries.Any(r => r.Id == e));
+			}
+			else {
+				_init = true;
+#if DEBUG
+				foreach (var report in atom.Entries.Reverse()) {
+					await ParseEntry(report, cancellationToken).ConfigureAwait(true);
+				}
+#endif
+				foreach (var entry in atom.Entries) {
+					_history.Add(entry.Id);
+				}
 			}
 		}
 
@@ -124,23 +128,26 @@ namespace Cryville.EEW.JMAAtom {
 #endif
 		internal async Task ParseEntry(AtomEntry entry, CancellationToken cancellationToken) {
 			foreach (var link in entry.Links) {
-				try {
-					using var response = await TryGetAsync(new Uri(link.HRef), cancellationToken).ConfigureAwait(true);
-					if (response == null || response.StatusCode != HttpStatusCode.OK) continue;
-					cancellationToken.ThrowIfCancellationRequested();
-					using var stream = await response.Content.ReadAsStreamAsync(
+				using var response = await TryGetAsync(new Uri(link.HRef), cancellationToken).ConfigureAwait(true);
+				if (response == null || response.StatusCode != HttpStatusCode.OK) continue;
+				cancellationToken.ThrowIfCancellationRequested();
+				using var stream = await response.Content.ReadAsStreamAsync(
 #if NET5_0_OR_GREATER
-						cancellationToken
+					cancellationToken
 #endif
-					).ConfigureAwait(true);
-					cancellationToken.ThrowIfCancellationRequested();
-					using var reader = XmlReader.Create(stream, SharedSettings.XmlReaderSettings);
-					Received?.Invoke(this, (JMAReport?)_reportXmlSerializer.Deserialize(reader));
-					return;
+				).ConfigureAwait(true);
+				cancellationToken.ThrowIfCancellationRequested();
+				using var reader = XmlReader.Create(stream, SharedSettings.XmlReaderSettings);
+				JMAReport? e;
+				try {
+					e = (JMAReport?)_reportXmlSerializer.Deserialize(reader);
 				}
-				catch (InvalidOperationException ex) when (ex.InnerException is XmlException) {
-					OnError(ex.InnerException);
+				catch (InvalidOperationException ex) {
+					OnError(ex);
+					continue;
 				}
+				Received?.Invoke(this, e);
+				return;
 			}
 		}
 	}
