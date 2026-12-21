@@ -16,12 +16,13 @@ using System.Threading.Tasks;
 using System.Web;
 
 namespace Cryville.EEW.CWAOpenData {
-	public class CWAReportWorker<T>(Uri uri, string token, double baseReportDelay = 10, double maxReportDelay = 1440) : HttpPullWorker(uri), ISourceWorker<T> where T : CWAReport {
+	public class CWAReportWorker<T>(Uri uri, string token, double baseReportDelay = 10, double maxReportDelay = 1440) : HttpPullWorker(uri), ISourceWorker<T>, IHistorySourceWorker where T : CWAReport {
 		public string? GetName([NotNull] ref CultureInfo? culture) => SharedResources.SourceName(typeof(T).Name, ref culture);
 
 		public event Handler<T?>? Received;
 		public event Handler<Heartbeat>? Heartbeat;
 		public event Handler<Exception>? ErrorEmitted;
+		public event AsyncHandler<IEnumerable<IHistoricalEventHolder>>? HistoryReceived;
 
 		protected override void OnHeartbeat() => Heartbeat?.Invoke(this, EEW.Heartbeat.Instance);
 		protected override void OnError(Exception ex) => ErrorEmitted?.Invoke(this, ex);
@@ -62,9 +63,12 @@ namespace Cryville.EEW.CWAOpenData {
 			}
 			else {
 				_init = true;
-				foreach (var entry in list) {
+				var history = new List<HistoricalEventHolder>();
+				foreach (var entry in list.Reverse()) {
 					_history.Add((entry.ReportContent, entry.Web));
+					history.Add(new(entry));
 				}
+				HistoryReceived?.InvokeAndWaitAllAsync(this, history, cancellationToken);
 			}
 		}
 
@@ -87,6 +91,11 @@ namespace Cryville.EEW.CWAOpenData {
 		protected override Task AfterHandled(CancellationToken cancellationToken) {
 			_currentDelay = _delay.IncrementPhase(1);
 			return Task.CompletedTask;
+		}
+
+		sealed record HistoricalEventHolder(T Entry) : IHistoricalEventHolder {
+			public DateTimeOffset? Time => Entry.IssueTime;
+			public Task<object?> GetEventAsync(CancellationToken cancellationToken) => Task.FromResult<object?>(Entry);
 		}
 	}
 }
