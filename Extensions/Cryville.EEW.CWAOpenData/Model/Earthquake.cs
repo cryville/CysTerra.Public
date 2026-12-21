@@ -3,7 +3,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 
 namespace Cryville.EEW.CWAOpenData.Model {
-	[SuppressMessage("CodeQuality", "IDE0079", Justification = "False report")]
 	[SuppressMessage("Design", "CA1054", Justification = "Discard")]
 	[SuppressMessage("Design", "CA1056", Justification = "Discard")]
 	public record Earthquake(
@@ -52,7 +51,6 @@ namespace Cryville.EEW.CWAOpenData.Model {
 		[property: JsonPropertyName("EqStation")] EqStation[] EqStations
 	);
 
-	[SuppressMessage("CodeQuality", "IDE0079", Justification = "False report")]
 	[SuppressMessage("Design", "CA1054", Justification = "Discard")]
 	[SuppressMessage("Design", "CA1056", Justification = "Discard")]
 	public record EqStation(
