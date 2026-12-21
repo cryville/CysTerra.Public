@@ -114,7 +114,7 @@ namespace Cryville.EEW.JMAAtom {
 			else {
 				_init = true;
 				var history = new List<HistoricalEventHolder>();
-				foreach (var entry in atom.Entries) {
+				foreach (var entry in atom.Entries.Reverse()) {
 					_history.Add(entry.Id);
 					if (_titleFilter.Contains(entry.Title) != IsFilterWhitelist)
 						continue;
